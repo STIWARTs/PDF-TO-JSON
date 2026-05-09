@@ -1,5 +1,3 @@
-# Career Guidance OCR Extractor
-
 Tested on : https://dsel.education.gov.in/careers/index.html -> vol 2 pdf (page 23-120)
 
 This project converts a scanned career guidance PDF into structured JSON data that can be used by a React UI or any other application.
@@ -27,11 +25,6 @@ Scanned PDF -> Page Images -> PaddleOCR -> Column-aware Parser -> careers_data.j
 | `Enginnering.pdf` | Input PDF used for extraction |
 | `careers_data.json` | Generated structured output |
 | `CareerGuidanceUI.jsx` | React UI component for viewing/searching career data |
-| `COMPLETE_SETUP_GUIDE.md` | Full setup guide for a new machine/person |
-| `QUICK_START.md` | Short legacy quick-start notes |
-| `SETUP_GUIDE.md` | Legacy dependency setup notes |
-| `IMPLEMENTATION_GUIDE.md` | Legacy architecture notes |
-| `README_old.md` | Previous README backup |
 
 ## Current Output Quality
 
@@ -135,5 +128,5 @@ Then import and render the component according to your app structure.
 - Keep the PDF in portrait orientation for best extraction.
 - Multi-column pages are handled by coordinate-aware OCR sorting, but complex page layouts can still create noisy fields.
 - `raw_text` is intentionally preserved for every career so the data can be re-parsed later without rerunning OCR.
-- The filename is currently `Enginnering.pdf` with a double `n`, so commands use that exact spelling.
+
 
