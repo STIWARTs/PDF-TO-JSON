@@ -1,1 +1,6 @@
 Enginnering.pdf
+node_modules
+.uv-cache
+.venv
+env
+ocr-gpu-env

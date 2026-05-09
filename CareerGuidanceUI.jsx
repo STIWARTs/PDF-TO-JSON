@@ -1,108 +1,78 @@
 import React, { useState, useMemo } from 'react';
-import { Search, ChevronDown, TrendingUp, Award, Briefcase, GraduationCap, DollarSign, Building2, Network } from 'lucide-react';
+import { Search, ChevronDown, TrendingUp, Award, Briefcase, GraduationCap, DollarSign, Building2, Network, X } from 'lucide-react';
+import careerDataRaw from './careers_data.json';
 
 const CareerGuidanceUI = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCareer, setSelectedCareer] = useState(null);
   const [viewMode, setViewMode] = useState('list');
   const [selectedPersonalityTraits, setSelectedPersonalityTraits] = useState([]);
-  const [salaryFilter, setSalaryFilter] = useState([0, 200000]);
+  const [salaryFilter, setSalaryFilter] = useState([0, 300000]);
   const [expandedSections, setExpandedSections] = useState({});
 
-  // Sample data - replace with your JSON data
-  const careerData = [
-    {
-      id: "agricultural-engineer",
-      title: "Agricultural Engineer",
-      description: "Professional applying agriculture and engineering principles to develop farming technologies",
-      personality_traits: ["You like to build or assemble things", "You like to analyse/interpret information", "You like to lead", "You like to solve problems"],
-      qualifications: { degrees: ["B.Tech in Agricultural Engineering", "M.Tech"], entrance_exams: ["JEE Main", "GATE"], duration_years: 4 },
-      salary_range: { min: 16000, max: 60000 },
-      work: { places: ["Private Offices", "Factory", "On-Field"], environment: "Mix of office and field work" },
-      institutes: { government: 8, private: 12, distance_learning: 2 },
-      career_progression: ["Trainee", "Assistant", "Senior", "Manager", "Head", "CEO"],
-      skills: ["Technical design", "CAD", "Problem-solving"],
-      relatedCareers: ["Mechanical Engineer", "Civil Engineer"]
-    },
-    {
-      id: "data-scientist",
-      title: "Data Scientist",
-      description: "Extract insights from data using analytics and machine learning",
-      personality_traits: ["You like to work with numbers", "You like to analyse data", "You like to solve problems", "You like technology"],
-      qualifications: { degrees: ["B.Tech Computer Science", "M.Tech Data Science"], entrance_exams: ["JEE", "CAT"], duration_years: 4 },
-      salary_range: { min: 50000, max: 150000 },
-      work: { places: ["Tech Companies", "Office", "Remote"], environment: "Office-based with remote options" },
-      institutes: { government: 6, private: 15, distance_learning: 3 },
-      career_progression: ["Junior", "Senior", "Lead", "Manager", "Director"],
-      skills: ["Python", "SQL", "ML", "Statistics"],
-      relatedCareers: ["ML Engineer", "Business Analyst"]
-    },
-    {
-      id: "civil-engineer",
-      title: "Civil Engineer",
-      description: "Design and build infrastructure like roads, bridges, and buildings",
-      personality_traits: ["You like to build things", "You like to plan", "You like logistics", "You solve problems"],
-      qualifications: { degrees: ["B.Tech Civil Engineering", "M.Tech"], entrance_exams: ["JEE", "GATE"], duration_years: 4 },
-      salary_range: { min: 25000, max: 80000 },
-      work: { places: ["Construction Sites", "Offices", "Design Studios"], environment: "Mix of office and field" },
-      institutes: { government: 10, private: 18, distance_learning: 1 },
-      career_progression: ["Trainee", "Junior", "Senior", "Project Mgr", "Chief"],
-      skills: ["CAD", "Structural Analysis", "Project Mgmt"],
-      relatedCareers: ["Architect", "Structural Engineer"]
-    }
-  ];
+  const careerData = careerDataRaw.careers || [];
 
-  // Filter careers
   const filteredCareers = useMemo(() => {
     return careerData.filter(career => {
-      const matchesSearch = career.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                           career.description.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesSalary = career.salary_range.max >= salaryFilter[0] && 
-                           career.salary_range.min <= salaryFilter[1];
+      const matchesSearch = career.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                           career.description?.toLowerCase().includes(searchQuery.toLowerCase());
+      
+      const minSalary = career.salary_range?.min || 0;
+      const maxSalary = career.salary_range?.max || 9999999;
+      
+      const matchesSalary = maxSalary >= salaryFilter[0] && minSalary <= salaryFilter[1];
+      
       const matchesTraits = selectedPersonalityTraits.length === 0 ||
                            selectedPersonalityTraits.some(trait => 
-                             career.personality_traits.some(ct => ct.toLowerCase().includes(trait.toLowerCase()))
+                             career.personality_traits?.some(ct => ct.toLowerCase().includes(trait.toLowerCase()))
                            );
+      
       return matchesSearch && matchesSalary && matchesTraits;
     });
-  }, [searchQuery, salaryFilter, selectedPersonalityTraits]);
+  }, [searchQuery, salaryFilter, selectedPersonalityTraits, careerData]);
 
-  const allTraits = [...new Set(careerData.flatMap(c => c.personality_traits))];
+  const allTraits = [...new Set(careerData.flatMap(c => c.personality_traits || []))].filter(Boolean);
 
   const toggleSection = (id) => {
     setExpandedSections(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
-  // List View Component
   const ListView = () => (
-    <div className="space-y-4">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
       {filteredCareers.map(career => (
         <div
-          key={career.id}
+          key={career.id || career.title}
           onClick={() => setSelectedCareer(career)}
-          className="bg-white border border-slate-200 rounded-lg p-5 hover:shadow-md transition-shadow cursor-pointer hover:border-blue-300"
+          className="glass-card rounded-2xl p-6 cursor-pointer group"
         >
           <div className="flex items-start justify-between">
             <div className="flex-1">
-              <h3 className="text-lg font-semibold text-slate-900">{career.title}</h3>
-              <p className="text-slate-600 text-sm mt-1">{career.description}</p>
-              <div className="flex flex-wrap gap-2 mt-4">
-                <span className="inline-flex items-center gap-1 px-3 py-1 bg-green-50 text-green-700 text-xs font-medium rounded-full">
-                  <DollarSign size={14} />
-                  ₹{(career.salary_range.min / 1000).toFixed(0)}K - ₹{(career.salary_range.max / 1000).toFixed(0)}K
-                </span>
-                <span className="inline-flex items-center gap-1 px-3 py-1 bg-blue-50 text-blue-700 text-xs font-medium rounded-full">
-                  <GraduationCap size={14} />
-                  {career.qualifications.duration_years} years
-                </span>
-                <span className="inline-flex items-center gap-1 px-3 py-1 bg-purple-50 text-purple-700 text-xs font-medium rounded-full">
-                  <Building2 size={14} />
-                  {career.institutes.government + career.institutes.private} institutes
-                </span>
+              <h3 className="text-xl font-bold text-white mb-2 group-hover:text-accent transition-colors">
+                {career.title}
+              </h3>
+              <p className="text-slate-400 text-sm line-clamp-3 mb-6">
+                {career.description}
+              </p>
+              <div className="flex flex-wrap gap-3">
+                {career.salary_range?.min && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-green-500/10 text-green-400 text-xs font-semibold rounded-full border border-green-500/20">
+                    <DollarSign size={14} />
+                    ₹{(career.salary_range.min / 1000).toFixed(0)}K+
+                  </span>
+                )}
+                {career.education?.degrees && career.education.degrees.length > 0 && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-accent/10 text-accent text-xs font-semibold rounded-full border border-accent/20">
+                    <GraduationCap size={14} />
+                    {career.education.degrees.length} Degrees
+                  </span>
+                )}
+                {career.institutes && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-secondary/10 text-secondary text-xs font-semibold rounded-full border border-secondary/20">
+                    <Building2 size={14} />
+                    {(career.institutes.government?.length || 0) + (career.institutes.private?.length || 0)} Institutes
+                  </span>
+                )}
               </div>
-            </div>
-            <div className="ml-4 text-blue-500">
-              <ChevronDown size={20} />
             </div>
           </div>
         </div>
@@ -110,27 +80,34 @@ const CareerGuidanceUI = () => {
     </div>
   );
 
-  // Comparison Matrix View
   const ComparisonView = () => (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b-2 border-slate-300">
-            <th className="text-left py-3 px-4 font-semibold text-slate-900">Career</th>
-            <th className="text-center py-3 px-4 font-semibold text-slate-900">Min Salary</th>
-            <th className="text-center py-3 px-4 font-semibold text-slate-900">Max Salary</th>
-            <th className="text-center py-3 px-4 font-semibold text-slate-900">Duration</th>
-            <th className="text-center py-3 px-4 font-semibold text-slate-900">Institutes</th>
+    <div className="overflow-x-auto glass-panel rounded-2xl">
+      <table className="w-full text-sm text-left">
+        <thead className="bg-white/5 text-slate-300 uppercase font-semibold text-xs tracking-wider">
+          <tr>
+            <th className="py-4 px-6 rounded-tl-2xl">Career</th>
+            <th className="py-4 px-6 text-center">Min Salary</th>
+            <th className="py-4 px-6 text-center">Max Salary</th>
+            <th className="py-4 px-6 text-center">Education</th>
+            <th className="py-4 px-6 text-center rounded-tr-2xl">Institutes</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="divide-y divide-white/5">
           {filteredCareers.map(career => (
-            <tr key={career.id} className="border-b border-slate-200 hover:bg-slate-50">
-              <td className="py-4 px-4 font-medium text-slate-900">{career.title}</td>
-              <td className="text-center py-4 px-4 text-slate-600">₹{(career.salary_range.min / 1000).toFixed(0)}K</td>
-              <td className="text-center py-4 px-4 text-slate-600">₹{(career.salary_range.max / 1000).toFixed(0)}K</td>
-              <td className="text-center py-4 px-4 text-slate-600">{career.qualifications.duration_years} yrs</td>
-              <td className="text-center py-4 px-4 text-slate-600">{career.institutes.government + career.institutes.private}</td>
+            <tr key={career.id || career.title} className="hover:bg-white/5 transition-colors">
+              <td className="py-4 px-6 font-medium text-white">{career.title}</td>
+              <td className="py-4 px-6 text-center text-slate-400">
+                {career.salary_range?.min ? `₹${(career.salary_range.min / 1000).toFixed(0)}K` : '-'}
+              </td>
+              <td className="py-4 px-6 text-center text-slate-400">
+                {career.salary_range?.max ? `₹${(career.salary_range.max / 1000).toFixed(0)}K` : '-'}
+              </td>
+              <td className="py-4 px-6 text-center text-slate-400">
+                {career.education?.degrees ? career.education.degrees[0] : '-'}
+              </td>
+              <td className="py-4 px-6 text-center text-slate-400">
+                {(career.institutes?.government?.length || 0) + (career.institutes?.private?.length || 0)}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -138,23 +115,28 @@ const CareerGuidanceUI = () => {
     </div>
   );
 
-  // Career Progression Tree
   const ProgressionView = () => (
     <div className="space-y-6">
       {filteredCareers.map(career => (
-        <div key={career.id} className="bg-white border border-slate-200 rounded-lg p-6">
-          <h3 className="text-lg font-semibold text-slate-900 mb-4">{career.title}</h3>
-          <div className="flex items-center overflow-x-auto gap-2">
-            {career.career_progression.map((level, idx) => (
-              <React.Fragment key={level}>
-                <div className="flex-shrink-0 bg-gradient-to-r from-blue-500 to-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium text-center min-w-24">
-                  {level}
-                </div>
-                {idx < career.career_progression.length - 1 && (
-                  <div className="flex-shrink-0 text-blue-400">→</div>
-                )}
-              </React.Fragment>
-            ))}
+        <div key={career.id || career.title} className="glass-panel rounded-2xl p-6">
+          <h3 className="text-xl font-bold text-white mb-6">{career.title}</h3>
+          <div className="flex flex-wrap items-center gap-3">
+            {career.career_progression && career.career_progression.length > 0 ? (
+              career.career_progression.map((level, idx) => (
+                <React.Fragment key={idx}>
+                  <div className="bg-gradient-to-r from-accent/20 to-accent/5 border border-accent/20 text-accent px-4 py-2 rounded-xl text-sm font-semibold shadow-lg backdrop-blur-md">
+                    {level}
+                  </div>
+                  {idx < career.career_progression.length - 1 && (
+                    <div className="text-slate-500 flex-shrink-0">
+                      <TrendingUp size={20} className="rotate-90 md:rotate-0" />
+                    </div>
+                  )}
+                </React.Fragment>
+              ))
+            ) : (
+              <span className="text-slate-500 italic">No progression data available</span>
+            )}
           </div>
         </div>
       ))}
@@ -162,209 +144,256 @@ const CareerGuidanceUI = () => {
   );
 
   return (
-    <div className="w-full max-w-6xl mx-auto p-6 bg-gradient-to-br from-slate-50 to-white">
-      {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-4xl font-bold text-slate-900 mb-2">Career Guidance Explorer</h1>
-        <p className="text-slate-600">Discover careers that match your personality and goals</p>
-      </div>
+    <div className="min-h-screen p-6 md:p-12 relative overflow-hidden">
+      {/* Decorative background gradients */}
+      <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-accent/20 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute bottom-0 right-1/4 w-[400px] h-[400px] bg-secondary/20 rounded-full blur-[100px] pointer-events-none" />
 
-      {/* Search and Filters */}
-      <div className="bg-white rounded-lg border border-slate-200 p-6 mb-8">
-        {/* Search Box */}
-        <div className="relative mb-6">
-          <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400" size={20} />
-          <input
-            type="text"
-            placeholder="Search careers..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-12 pr-4 py-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
+      <div className="w-full max-w-7xl mx-auto relative z-10">
+        <header className="mb-12 text-center">
+          <h1 className="text-5xl md:text-6xl font-extrabold mb-4 text-gradient">
+            Career Guidance Explorer
+          </h1>
+          <p className="text-slate-400 text-lg max-w-2xl mx-auto">
+            Discover paths tailored to your personality, explore salary trends, and build your future.
+          </p>
+        </header>
 
-        {/* Personality Traits Filter */}
-        <div className="mb-6">
-          <button
-            onClick={() => toggleSection('traits')}
-            className="flex items-center gap-2 font-semibold text-slate-900 mb-3 hover:text-blue-600"
-          >
-            <Award size={18} />
-            Personality Traits
-            <ChevronDown size={18} style={{ transform: expandedSections.traits ? 'rotate(180deg)' : 'none' }} />
-          </button>
-          {expandedSections.traits && (
-            <div className="flex flex-wrap gap-2">
-              {allTraits.map(trait => (
-                <button
-                  key={trait}
-                  onClick={() => setSelectedPersonalityTraits(prev =>
-                    prev.includes(trait) ? prev.filter(t => t !== trait) : [...prev, trait]
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+          {/* Sidebar Filters */}
+          <div className="lg:col-span-1 space-y-6">
+            <div className="glass-panel rounded-2xl p-6">
+              <h2 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
+                <Search size={20} className="text-accent" /> Filters
+              </h2>
+              
+              <div className="space-y-6">
+                <div>
+                  <label className="block text-sm font-medium text-slate-400 mb-2">Search</label>
+                  <input
+                    type="text"
+                    placeholder="Search careers..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-accent transition-colors"
+                  />
+                </div>
+
+                <div>
+                  <button
+                    onClick={() => toggleSection('traits')}
+                    className="flex items-center justify-between w-full text-left font-medium text-slate-300 hover:text-white transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Award size={18} className="text-secondary" /> Personality
+                    </span>
+                    <ChevronDown size={18} className={`transition-transform duration-300 ${expandedSections.traits ? 'rotate-180' : ''}`} />
+                  </button>
+                  {expandedSections.traits && (
+                    <div className="mt-4 flex flex-wrap gap-2 max-h-60 overflow-y-auto pr-2 custom-scrollbar">
+                      {allTraits.map((trait, idx) => (
+                        <button
+                          key={idx}
+                          onClick={() => setSelectedPersonalityTraits(prev =>
+                            prev.includes(trait) ? prev.filter(t => t !== trait) : [...prev, trait]
+                          )}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 border ${
+                            selectedPersonalityTraits.includes(trait)
+                              ? 'bg-secondary text-white border-secondary shadow-[0_0_15px_rgba(139,92,246,0.4)]'
+                              : 'bg-white/5 text-slate-400 border-white/10 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          {trait}
+                        </button>
+                      ))}
+                    </div>
                   )}
-                  className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                    selectedPersonalityTraits.includes(trait)
-                      ? 'bg-blue-500 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
-                  {trait}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Salary Filter */}
-        <div>
-          <button
-            onClick={() => toggleSection('salary')}
-            className="flex items-center gap-2 font-semibold text-slate-900 mb-3 hover:text-blue-600"
-          >
-            <DollarSign size={18} />
-            Salary Range: ₹{(salaryFilter[0] / 1000).toFixed(0)}K - ₹{(salaryFilter[1] / 1000).toFixed(0)}K
-            <ChevronDown size={18} style={{ transform: expandedSections.salary ? 'rotate(180deg)' : 'none' }} />
-          </button>
-          {expandedSections.salary && (
-            <div className="pt-4 space-y-3">
-              <input
-                type="range"
-                min="0"
-                max="200000"
-                value={salaryFilter[0]}
-                onChange={(e) => setSalaryFilter([Number(e.target.value), salaryFilter[1]])}
-                className="w-full"
-              />
-              <input
-                type="range"
-                min="0"
-                max="200000"
-                value={salaryFilter[1]}
-                onChange={(e) => setSalaryFilter([salaryFilter[0], Number(e.target.value)])}
-                className="w-full"
-              />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* View Mode Toggle */}
-      <div className="flex gap-3 mb-6">
-        {[
-          { mode: 'list', label: 'List View', icon: Briefcase },
-          { mode: 'compare', label: 'Compare', icon: Network },
-          { mode: 'progression', label: 'Career Path', icon: TrendingUp }
-        ].map(({ mode, label, icon: Icon }) => (
-          <button
-            key={mode}
-            onClick={() => setViewMode(mode)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors ${
-              viewMode === mode
-                ? 'bg-blue-500 text-white'
-                : 'bg-white border border-slate-300 text-slate-700 hover:border-blue-300'
-            }`}
-          >
-            <Icon size={18} />
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Content Area */}
-      <div className="bg-white rounded-lg border border-slate-200 p-6">
-        {viewMode === 'list' && <ListView />}
-        {viewMode === 'compare' && <ComparisonView />}
-        {viewMode === 'progression' && <ProgressionView />}
-      </div>
-
-      {/* Results Count */}
-      <div className="mt-6 text-sm text-slate-600">
-        Showing {filteredCareers.length} of {careerData.length} careers
-      </div>
-
-      {/* Detail Modal */}
-      {selectedCareer && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50" onClick={() => setSelectedCareer(null)}>
-          <div className="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto p-8" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-between items-start mb-6">
-              <h2 className="text-3xl font-bold text-slate-900">{selectedCareer.title}</h2>
-              <button onClick={() => setSelectedCareer(null)} className="text-slate-400 hover:text-slate-600">✕</button>
-            </div>
-
-            <div className="space-y-6">
-              <p className="text-slate-600 text-lg">{selectedCareer.description}</p>
-
-              <div className="grid grid-cols-3 gap-4">
-                <div className="bg-green-50 p-4 rounded-lg">
-                  <p className="text-sm text-green-700 font-medium">Salary Range</p>
-                  <p className="text-xl font-bold text-green-900">₹{(selectedCareer.salary_range.min / 1000).toFixed(0)}K - {(selectedCareer.salary_range.max / 1000).toFixed(0)}K</p>
                 </div>
-                <div className="bg-blue-50 p-4 rounded-lg">
-                  <p className="text-sm text-blue-700 font-medium">Duration</p>
-                  <p className="text-xl font-bold text-blue-900">{selectedCareer.qualifications.duration_years} Years</p>
-                </div>
-                <div className="bg-purple-50 p-4 rounded-lg">
-                  <p className="text-sm text-purple-700 font-medium">Institutes</p>
-                  <p className="text-xl font-bold text-purple-900">{selectedCareer.institutes.government + selectedCareer.institutes.private}</p>
-                </div>
-              </div>
 
-              <div>
-                <h3 className="font-semibold text-slate-900 mb-3">Personality Traits</h3>
-                <div className="flex flex-wrap gap-2">
-                  {selectedCareer.personality_traits.map((trait, idx) => (
-                    <span key={idx} className="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-sm">
-                      ✓ {trait}
+                <div>
+                  <button
+                    onClick={() => toggleSection('salary')}
+                    className="flex items-center justify-between w-full text-left font-medium text-slate-300 hover:text-white transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <DollarSign size={18} className="text-green-400" /> Salary Range
                     </span>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <h3 className="font-semibold text-slate-900 mb-3">Career Progression</h3>
-                <div className="flex items-center gap-2 overflow-x-auto">
-                  {selectedCareer.career_progression.map((level, idx) => (
-                    <React.Fragment key={level}>
-                      <div className="px-3 py-1 bg-blue-100 text-blue-900 rounded-full text-sm font-medium whitespace-nowrap">
-                        {level}
+                    <ChevronDown size={18} className={`transition-transform duration-300 ${expandedSections.salary ? 'rotate-180' : ''}`} />
+                  </button>
+                  {expandedSections.salary && (
+                    <div className="mt-6 space-y-6">
+                      <div className="flex justify-between text-xs font-semibold text-slate-400">
+                        <span>₹{(salaryFilter[0] / 1000).toFixed(0)}K</span>
+                        <span>₹{(salaryFilter[1] / 1000).toFixed(0)}K</span>
                       </div>
-                      {idx < selectedCareer.career_progression.length - 1 && <span className="text-blue-400">→</span>}
-                    </React.Fragment>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <h3 className="font-semibold text-slate-900 mb-3">Required Skills</h3>
-                <div className="flex flex-wrap gap-2">
-                  {selectedCareer.skills.map((skill, idx) => (
-                    <span key={idx} className="px-3 py-1 bg-amber-50 text-amber-700 rounded-full text-sm">
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <h3 className="font-semibold text-slate-900 mb-3">Related Careers</h3>
-                <div className="flex flex-wrap gap-2">
-                  {selectedCareer.relatedCareers.map((related, idx) => (
-                    <span key={idx} className="px-3 py-1 bg-pink-50 text-pink-700 rounded-full text-sm">
-                      {related}
-                    </span>
-                  ))}
+                      <input
+                        type="range"
+                        min="0"
+                        max="300000"
+                        step="5000"
+                        value={salaryFilter[0]}
+                        onChange={(e) => setSalaryFilter([Number(e.target.value), Math.max(Number(e.target.value), salaryFilter[1])])}
+                        className="w-full accent-green-400"
+                      />
+                      <input
+                        type="range"
+                        min="0"
+                        max="300000"
+                        step="5000"
+                        value={salaryFilter[1]}
+                        onChange={(e) => setSalaryFilter([Math.min(Number(e.target.value), salaryFilter[0]), Number(e.target.value)])}
+                        className="w-full accent-green-400"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
+          </div>
 
-            <button
-              onClick={() => setSelectedCareer(null)}
-              className="mt-8 w-full bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 rounded-lg transition-colors"
-            >
-              Close
-            </button>
+          {/* Main Content Area */}
+          <div className="lg:col-span-3 space-y-6">
+            <div className="flex items-center justify-between glass-panel rounded-2xl p-2 px-4">
+              <div className="text-sm font-semibold text-slate-400">
+                <span className="text-white">{filteredCareers.length}</span> Results
+              </div>
+              <div className="flex gap-2">
+                {[
+                  { mode: 'list', icon: Briefcase, tooltip: 'Grid View' },
+                  { mode: 'compare', icon: Network, tooltip: 'Table View' },
+                  { mode: 'progression', icon: TrendingUp, tooltip: 'Pathways View' }
+                ].map(({ mode, icon: Icon, tooltip }) => (
+                  <button
+                    key={mode}
+                    title={tooltip}
+                    onClick={() => setViewMode(mode)}
+                    className={`p-2.5 rounded-xl transition-all duration-300 ${
+                      viewMode === mode
+                        ? 'bg-accent text-white shadow-[0_0_20px_rgba(14,165,233,0.4)]'
+                        : 'text-slate-400 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    <Icon size={18} />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {viewMode === 'list' && <ListView />}
+            {viewMode === 'compare' && <ComparisonView />}
+            {viewMode === 'progression' && <ProgressionView />}
           </div>
         </div>
-      )}
+
+        {/* Detail Modal */}
+        {selectedCareer && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 backdrop-blur-md bg-[#0b0f19]/80 transition-opacity" onClick={() => setSelectedCareer(null)}>
+            <div className="glass-panel rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-y-auto custom-scrollbar shadow-2xl border border-white/20 p-8 md:p-10" onClick={(e) => e.stopPropagation()}>
+              
+              <div className="flex justify-between items-start mb-8 border-b border-white/10 pb-6">
+                <div>
+                  <h2 className="text-3xl md:text-4xl font-extrabold text-white mb-3">
+                    {selectedCareer.title}
+                  </h2>
+                  <div className="flex flex-wrap gap-2">
+                     {selectedCareer.salary_range?.min && (
+                        <span className="px-3 py-1 bg-green-500/20 text-green-400 text-sm font-semibold rounded-full border border-green-500/30">
+                           ₹{(selectedCareer.salary_range.min / 1000).toFixed(0)}K - ₹{(selectedCareer.salary_range.max / 1000).toFixed(0)}K
+                        </span>
+                     )}
+                  </div>
+                </div>
+                <button onClick={() => setSelectedCareer(null)} className="p-2 bg-white/5 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-colors">
+                  <X size={24} />
+                </button>
+              </div>
+
+              <div className="space-y-10">
+                <section>
+                  <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2"><Briefcase className="text-accent"/> About the Role</h3>
+                  <p className="text-slate-300 leading-relaxed text-lg">{selectedCareer.description}</p>
+                </section>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                   <section className="bg-white/5 rounded-2xl p-6 border border-white/5">
+                     <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2"><Award className="text-secondary"/> Personality Fit</h3>
+                     <ul className="space-y-2">
+                       {selectedCareer.personality_traits?.map((trait, idx) => (
+                         <li key={idx} className="flex items-start gap-2 text-slate-300">
+                           <span className="text-secondary font-bold mt-0.5">✓</span>
+                           {trait}
+                         </li>
+                       ))}
+                     </ul>
+                   </section>
+
+                   <section className="bg-white/5 rounded-2xl p-6 border border-white/5">
+                     <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2"><GraduationCap className="text-accent"/> Education Pathway</h3>
+                     <ul className="space-y-3">
+                        {selectedCareer.education?.pathways?.map((path, idx) => (
+                          <li key={idx} className="flex gap-3 text-slate-300 items-start">
+                             <div className="w-6 h-6 rounded-full bg-accent/20 text-accent flex items-center justify-center text-xs font-bold shrink-0">{idx + 1}</div>
+                             <span className="leading-snug">{path}</span>
+                          </li>
+                        ))}
+                     </ul>
+                     
+                     {selectedCareer.education?.entrance_exams?.length > 0 && (
+                        <div className="mt-4">
+                           <h4 className="text-sm font-semibold text-slate-400 mb-2">Key Entrance Exams:</h4>
+                           <div className="flex flex-wrap gap-2">
+                              {selectedCareer.education.entrance_exams.map((exam, idx) => (
+                                 <span key={idx} className="px-2.5 py-1 bg-white/10 text-white text-xs font-medium rounded-md">{exam}</span>
+                              ))}
+                           </div>
+                        </div>
+                     )}
+                   </section>
+                </div>
+
+                <section>
+                  <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2"><TrendingUp className="text-green-400"/> Career Trajectory</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedCareer.career_progression?.map((level, idx) => (
+                      <React.Fragment key={idx}>
+                        <div className="px-5 py-3 bg-gradient-to-r from-white/5 to-white/10 border border-white/10 text-white rounded-xl text-sm font-semibold shadow-lg">
+                          {level}
+                        </div>
+                        {idx < selectedCareer.career_progression.length - 1 && (
+                          <div className="text-accent"><TrendingUp size={20} className="rotate-90 md:rotate-0" /></div>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                   <div>
+                      <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2"><Building2 className="text-purple-400"/> Work Environment</h3>
+                      <p className="text-slate-300 mb-4">{selectedCareer.work_environment?.description}</p>
+                      <div className="flex flex-wrap gap-2">
+                         {selectedCareer.work_environment?.places?.map((place, idx) => (
+                            <span key={idx} className="px-3 py-1.5 bg-purple-500/10 text-purple-300 text-xs font-medium border border-purple-500/20 rounded-full">{place}</span>
+                         ))}
+                      </div>
+                   </div>
+                   
+                   {selectedCareer.scholarships?.length > 0 && (
+                      <div>
+                         <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2"><Award className="text-yellow-400"/> Scholarships</h3>
+                         <ul className="space-y-2 list-disc list-inside text-slate-300 text-sm">
+                            {selectedCareer.scholarships.map((schol, idx) => (
+                               <li key={idx} className="truncate">{schol}</li>
+                            ))}
+                         </ul>
+                      </div>
+                   )}
+                </section>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

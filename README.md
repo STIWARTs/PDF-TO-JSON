@@ -1,4 +1,10 @@
-# Career Guidance OCR Extractor
+
+
+<p align="center">
+  <img src="s1.png" width="32%" />
+  <img src="s2.png" width="32%" />
+  <img src="s3.png" width="32%" />
+</p>
 
 Tested on : https://dsel.education.gov.in/careers/index.html -> vol 2 pdf (page 23-120)
 
@@ -121,19 +127,32 @@ $careers = @($data.careers)
 
 ## Using The React UI
 
-`CareerGuidanceUI.jsx` expects career data in the same shape as `careers_data.json`.
+This project now includes a built-in modern React + Vite application to visualize the extracted career data.
 
-In a React project, copy:
+### Prerequisites
+- [Node.js](https://nodejs.org/) (v18 or higher recommended)
 
-- `CareerGuidanceUI.jsx`
-- `careers_data.json`
+### Setup & Run
+To run the web interface locally, open a new terminal in the project directory (`C:\Users\stiwa\Downloads\Roadmap`) and follow these steps:
 
-Then import and render the component according to your app structure.
+1. **Install Dependencies:**
+   ```powershell
+   npm install
+   ```
+
+2. **Start the Development Server:**
+   ```powershell
+   npm run dev
+   ```
+
+3. **View the Application:**
+   Open your browser and navigate to the URL provided in the terminal (usually `http://localhost:5173/` or `http://localhost:5174/`).
+
+The UI uses Tailwind CSS v4 and automatically loads the data from `careers_data.json`.
 
 ## Notes
 
 - Keep the PDF in portrait orientation for best extraction.
 - Multi-column pages are handled by coordinate-aware OCR sorting, but complex page layouts can still create noisy fields.
 - `raw_text` is intentionally preserved for every career so the data can be re-parsed later without rerunning OCR.
-- The filename is currently `Enginnering.pdf` with a double `n`, so commands use that exact spelling.
 
