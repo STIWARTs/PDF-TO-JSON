@@ -1,1 +1,3 @@
 Enginnering.pdf
+*.md
+!README.md
