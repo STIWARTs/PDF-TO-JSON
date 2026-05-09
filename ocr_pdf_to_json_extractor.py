@@ -258,22 +258,187 @@ class ScannedPDFCareerExtractor:
         career["description"] = self._clean_joined_text(description_lines)
         career["raw_text"] = self._clean_joined_text(lines)
 
-        salary_match = re.search(r"INR\s*([\d,]+)\s*-\s*([\d,]+)", text, re.IGNORECASE)
-        if salary_match:
-            try:
-                career["salary_range"]["min"] = int(salary_match.group(1).replace(",", ""))
-                career["salary_range"]["max"] = int(salary_match.group(2).replace(",", ""))
-            except ValueError:
-                pass
-
-        for line in lines:
-            stripped = line.strip()
-            if stripped.startswith("-"):
-                content = stripped.lstrip("-").strip()
-                if content:
-                    career["personality_traits"].append(content)
+        self._populate_structured_fields(career)
 
         return career
+
+    def _populate_structured_fields(self, career: Dict[str, Any]) -> None:
+        text = career["raw_text"]
+
+        career["personality_traits"] = self._extract_personality_traits(text)
+        career["scholarships"] = self._extract_scholarships(text)
+        career["education"]["pathways"] = self._extract_numbered_steps(text)
+        career["education"]["degrees"] = self._extract_degrees(text)
+        career["education"]["entrance_exams"] = self._extract_entrance_exams(text)
+        career["salary_range"].update(self._extract_salary_range(text))
+        career["work_environment"] = self._extract_work_environment(text)
+        career["career_progression"] = self._extract_growth_path(text)
+        career["institutes"] = self._extract_institutes(text)
+        career["example_profile"] = self._extract_example_profile(text)
+        career["related_careers"] = self._extract_related_careers(text)
+
+    def _section_between(self, text: str, start: str, ends: List[str]) -> str:
+        pattern = re.escape(start) + r"\s*(.*?)"
+        pattern += r"(?=" + "|".join(re.escape(end) for end in ends) + r"|$)"
+        match = re.search(pattern, text, re.IGNORECASE)
+        return match.group(1).strip() if match else ""
+
+    def _extract_personality_traits(self, text: str) -> List[str]:
+        section = self._section_between(text, "PERSONALITY TRAITS", ["SCHOLARSHIPS", "FEES"])
+        if not section:
+            return []
+
+        matches = re.findall(
+            r"\b(You\s+(?:like|enjoy|are|have|can|prefer|love|want|take|pay)\b.*?)(?=\s+You\s+(?:like|enjoy|are|have|can|prefer|love|want|take|pay)\b|$)",
+            section,
+            re.IGNORECASE,
+        )
+        return [self._clean_sentence(item) for item in matches if len(item.strip()) > 8]
+
+    def _extract_scholarships(self, text: str) -> List[str]:
+        section = self._section_between(text, "SCHOLARSHIPS", ["LOANS", "EXPECTED INCOME"])
+        candidates = re.findall(
+            r"([A-Z][A-Za-z&\-\s]+Scholarship(?:\s*-\s*[^.]+|\s+[^.]+)?)",
+            section,
+        )
+        cleaned = []
+        for candidate in candidates:
+            value = self._clean_sentence(candidate)
+            value = re.sub(r"\s+(This|The|About|Visit)\b.*$", "", value).strip()
+            if value and value not in cleaned:
+                cleaned.append(value)
+        return cleaned
+
+    def _extract_numbered_steps(self, text: str) -> List[str]:
+        section = self._section_between(text, "EDUCATIONAL PATHWAY", ["LOANS", "EXPECTED INCOME", "WHERE WILL YOU WORK"])
+        if not section:
+            return []
+
+        steps = re.findall(
+            r"(?:^|\s)(\d+\.\s*.*?)(?=\s+\d+\.\s+|\s+For admissions|\s+Please check|$)",
+            section,
+            re.IGNORECASE,
+        )
+        return [self._clean_sentence(step) for step in steps if len(step.strip()) > 4]
+
+    def _extract_degrees(self, text: str) -> List[str]:
+        degree_patterns = [
+            r"B\.?\s*Tech",
+            r"B\.?\s*E\.?",
+            r"M\.?\s*Tech",
+            r"M\.?\s*E\.?",
+            r"Diploma",
+            r"Bachelor'?s degree",
+            r"Master'?s degree",
+        ]
+        degrees = []
+        for pattern in degree_patterns:
+            for match in re.findall(pattern, text, re.IGNORECASE):
+                value = self._clean_sentence(match).replace("  ", " ")
+                if value and value not in degrees:
+                    degrees.append(value)
+        return degrees
+
+    def _extract_entrance_exams(self, text: str) -> List[str]:
+        known_exams = [
+            "JEE Main",
+            "JEE Advanced",
+            "AME CET",
+            "GATE",
+            "NEET",
+            "BITSAT",
+            "VITEEE",
+            "SRMJEEE",
+            "MHT CET",
+            "WBJEE",
+        ]
+        found = []
+        for exam in known_exams:
+            if re.search(re.escape(exam), text, re.IGNORECASE):
+                found.append(exam)
+        return found
+
+    def _extract_salary_range(self, text: str) -> Dict[str, Any]:
+        salary_text = self._section_between(text, "EXPECTED INCOME", ["WHERE WILL YOU WORK", "WHERE WILL YOU STUDY"])
+        matches = re.findall(r"INR\s*([\d,]+)\s*-\s*([\d,]+)", salary_text or text, re.IGNORECASE)
+        if not matches:
+            return {"min": None, "max": None, "currency": "INR"}
+
+        low, high = matches[-1]
+        try:
+            return {
+                "min": int(low.replace(",", "")),
+                "max": int(high.replace(",", "")),
+                "currency": "INR",
+            }
+        except ValueError:
+            return {"min": None, "max": None, "currency": "INR"}
+
+    def _extract_work_environment(self, text: str) -> Dict[str, Any]:
+        section = self._section_between(text, "WHERE WILL YOU WORK", ["WHERE WILL YOU STUDY", "GOVERNMENT INSTITUTES"])
+        places_match = re.search(
+            r"Places\s+of\s+Work:\s*(.*?)(?=EXPECTED GROWTH PATH|Work Environment:|$)",
+            section,
+            re.IGNORECASE,
+        )
+        environment_match = re.search(
+            r"Work Environment:\s*(.*?)(?=Search keywords|Opportunities|WHERE WILL YOU STUDY|$)",
+            section,
+            re.IGNORECASE,
+        )
+
+        places_text = self._clean_sentence(places_match.group(1)) if places_match else ""
+        places = [item.strip(" .") for item in re.split(r",|\bor\b", places_text) if len(item.strip()) > 2]
+        return {
+            "places": places,
+            "description": self._clean_sentence(environment_match.group(1)) if environment_match else "",
+        }
+
+    def _extract_growth_path(self, text: str) -> List[str]:
+        section = self._section_between(text, "EXPECTED GROWTH PATH", ["Work Environment:", "Search keywords", "WHERE WILL YOU STUDY"])
+        section = re.sub(r"\s+", " ", section).strip()
+        if not section:
+            return []
+
+        parts = re.split(r"\s*(?:→|->|=>)\s*", section)
+        return [self._clean_sentence(part) for part in parts if len(part.strip()) > 2]
+
+    def _extract_institutes(self, text: str) -> Dict[str, List[str]]:
+        return {
+            "government": self._extract_institute_list(text, "GOVERNMENT INSTITUTES", ["PRIVATE INSTITUTES", "DISTANCE LEARNING", "EXAMPLE FROM THE FIELD"]),
+            "private": self._extract_institute_list(text, "PRIVATE INSTITUTES", ["DISTANCE LEARNING", "EXAMPLE FROM THE FIELD", "Information on the institute rankings"]),
+            "distance_learning": self._extract_institute_list(text, "DISTANCE LEARNING", ["EXAMPLE FROM THE FIELD", "Information on the institute rankings"]),
+        }
+
+    def _extract_institute_list(self, text: str, start: str, ends: List[str]) -> List[str]:
+        section = self._section_between(text, start, ends)
+        section = re.sub(r"\([^)]*\)", " ", section)
+        items = re.findall(r"(?:^|\s)\d+\.\s*(.*?)(?=\s+\d+\.|$)", section)
+        return [self._clean_sentence(item) for item in items if len(item.strip()) > 4]
+
+    def _extract_example_profile(self, text: str) -> Dict[str, str]:
+        section = self._section_between(text, "EXAMPLE FROM THE FIELD", ["Source:", "*The above information"])
+        name = ""
+        name_match = re.match(r"([A-Z][A-Za-z.\s]+?),", section)
+        if name_match:
+            name = self._clean_sentence(name_match.group(1))
+        return {
+            "name": name,
+            "title": "",
+            "achievement": self._clean_sentence(section),
+        }
+
+    def _extract_related_careers(self, text: str) -> List[str]:
+        match = re.search(r"Search keywords\.*\s*\d*\s*(.*?)(?=WHERE WILL YOU STUDY|GOVERNMENT INSTITUTES|$)", text, re.IGNORECASE)
+        if not match:
+            return []
+        return [item.strip(" .") for item in match.group(1).split(",") if len(item.strip()) > 2]
+
+    def _clean_sentence(self, value: str) -> str:
+        value = re.sub(r"\s+", " ", value)
+        value = re.sub(r"^[•*\-+\s]+", "", value)
+        value = re.sub(r"\s+([,.;:])", r"\1", value)
+        return value.strip(" -*")
 
     def _clean_joined_text(self, lines: List[str]) -> str:
         text = " ".join(line.strip() for line in lines if line.strip())
