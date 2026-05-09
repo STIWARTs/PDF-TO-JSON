@@ -8,11 +8,23 @@ PDF -> Image -> PaddleOCR -> Structured JSON
 
 import json
 import re
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+
+
+SECTION_HEADINGS = {
+    "PERSONALITY TRAITS",
+    "HOW DO I GET THERE",
+    "WHERE WILL YOU WORK",
+    "EXPECTED GROWTH PATH",
+    "PAY PACKAGE",
+    "LOANS SCHOLARSHIPS",
+    "LOANS AND SCHOLARSHIPS",
+    "INSTITUTES",
+    "BEST INSTITUTES",
+}
 
 
 class ScannedPDFCareerExtractor:
@@ -22,19 +34,11 @@ class ScannedPDFCareerExtractor:
         self.lang = lang
         from paddleocr import PaddleOCR
 
-        try:
-            self.ocr_engine = PaddleOCR(
-                use_angle_cls=True,
-                lang=lang,
-                show_log=False,
-            )
-        except TypeError:
-            self.ocr_engine = PaddleOCR(
-                use_angle_cls=True,
-                lang=lang,
-            )
+        # Initialize PaddleOCR with minimal compatible parameters
+        # Newer versions don't support use_angle_cls or show_log
+        self.ocr_engine = PaddleOCR(lang=lang)
 
-    def convert_pdf_to_images(self, dpi: int = 200) -> List[Image.Image]:
+    def convert_pdf_to_images(self, dpi: int = 160) -> List[Image.Image]:
         """Convert PDF pages to images for OCR processing."""
         print(f"Converting PDF to images (DPI: {dpi})...")
         try:
@@ -44,7 +48,7 @@ class ScannedPDFCareerExtractor:
                 self.pdf_path,
                 dpi=dpi,
                 fmt="png",
-                thread_count=4,
+                thread_count=2,
             )
             print(f"Converted {len(images)} pages to images")
             return images
@@ -102,10 +106,15 @@ class ScannedPDFCareerExtractor:
             processed = self.preprocess_image(image)
             image_array = np.array(processed)
 
-            if hasattr(self.ocr_engine, "ocr"):
-                result = self.ocr_engine.ocr(image_array, cls=True)
-            else:
+            if hasattr(self.ocr_engine, "predict"):
                 result = self.ocr_engine.predict(image_array)
+            elif hasattr(self.ocr_engine, "ocr"):
+                try:
+                    result = self.ocr_engine.ocr(image_array, cls=True)
+                except TypeError:
+                    result = self.ocr_engine.ocr(image_array)
+            else:
+                raise RuntimeError("Unsupported PaddleOCR engine API")
 
             return self._flatten_paddleocr_result(result)
         except Exception as e:
@@ -121,49 +130,73 @@ class ScannedPDFCareerExtractor:
         print(f"Running PaddleOCR on {len(images)} pages...")
         pages_text: List[Tuple[str, int]] = []
 
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            futures = [
-                (executor.submit(self.extract_text_with_ocr, img), page_num)
-                for page_num, img in enumerate(images, 1)
-            ]
-
-            for future, page_num in futures:
-                text = future.result()
-                pages_text.append((text, page_num))
-                if page_num % 10 == 0:
-                    print(f"  Processed page {page_num}/{len(images)}")
+        for page_num, image in enumerate(images, 1):
+            text = self.extract_text_with_ocr(image)
+            pages_text.append((text, page_num))
+            if page_num % 10 == 0:
+                print(f"  Processed page {page_num}/{len(images)}")
 
         print("OCR extraction complete")
         return pages_text
 
     def split_into_career_blocks(self, pages: List[Tuple[str, int]]) -> List[Tuple[str, int]]:
         """Split OCR text into individual career blocks."""
-        all_text = "\n".join([text for text, _ in pages])
-
         career_blocks = []
-        current_block = []
+        current_block: List[str] = []
+        current_start_page = 0
 
-        lines = all_text.split("\n")
+        for page_text, page_num in pages:
+            lines = self._nonempty_lines(page_text)
 
-        for line in lines:
-            stripped = line.strip()
-
-            if (
-                stripped.isupper()
-                and 5 < len(stripped) < 100
-                and re.match(r"^[A-Z\s]+$", stripped)
-            ):
+            if self._detect_career_title(lines):
                 if current_block:
-                    career_blocks.append("\n".join(current_block))
-                current_block = [line]
+                    career_blocks.append(("\n".join(current_block), current_start_page))
+                current_block = [page_text]
+                current_start_page = page_num
             else:
-                current_block.append(line)
+                if current_block:
+                    current_block.append(page_text)
 
         if current_block:
-            career_blocks.append("\n".join(current_block))
+            career_blocks.append(("\n".join(current_block), current_start_page))
 
         print(f"Split into {len(career_blocks)} career blocks")
-        return [(block, i) for i, block in enumerate(career_blocks)]
+        return career_blocks
+
+    def _nonempty_lines(self, text: str) -> List[str]:
+        return [line.strip() for line in text.splitlines() if line.strip()]
+
+    def _is_heading_word(self, line: str) -> bool:
+        return bool(re.fullmatch(r"[A-Z][A-Z&/\-\s]{1,}", line.strip()))
+
+    def _heading_phrase_at(self, lines: List[str], start: int, max_words: int = 4) -> Tuple[str, int]:
+        words = []
+        idx = start
+        while idx < len(lines) and len(words) < max_words and self._is_heading_word(lines[idx]):
+            words.append(lines[idx].strip())
+            idx += 1
+
+        return " ".join(words), idx - start
+
+    def _is_section_heading_at(self, lines: List[str], start: int) -> bool:
+        phrase, _ = self._heading_phrase_at(lines, start)
+        return any(phrase.startswith(section) for section in SECTION_HEADINGS)
+
+    def _detect_career_title(self, lines: List[str]) -> str:
+        if not lines:
+            return ""
+
+        phrase, count = self._heading_phrase_at(lines, 0)
+        if not phrase or count == 0:
+            return ""
+
+        if any(phrase.startswith(section) for section in SECTION_HEADINGS):
+            return ""
+
+        if re.search(r"\b(ENGINEER|ENGINEERING)\b", phrase):
+            return phrase.title()
+
+        return ""
 
     def extract_all_careers(self) -> List[Dict[str, Any]]:
         """Extract all careers from scanned PDF."""
@@ -175,11 +208,12 @@ class ScannedPDFCareerExtractor:
 
         print(f"Parsing {len(career_blocks)} careers locally...")
 
-        for block_text, idx in career_blocks:
+        for idx, (block_text, start_page) in enumerate(career_blocks):
             career = self.parse_career_locally(block_text)
 
             if career and career.get("title"):
                 career["id"] = career.get("title", "unknown").lower().replace(" ", "-")
+                career["source_page"] = start_page
                 self.careers.append(career)
 
             if (idx + 1) % 10 == 0:
@@ -190,7 +224,7 @@ class ScannedPDFCareerExtractor:
 
     def parse_career_locally(self, text: str) -> Dict[str, Any]:
         """Parse career details with local rules."""
-        lines = text.split("\n")
+        lines = self._nonempty_lines(text)
 
         career = {
             "title": "",
@@ -212,18 +246,17 @@ class ScannedPDFCareerExtractor:
             "related_careers": [],
         }
 
-        for line in lines[:5]:
-            stripped = line.strip()
-            if stripped.isupper() and len(stripped) > 5:
-                career["title"] = stripped
-                break
+        title, title_line_count = self._heading_phrase_at(lines, 0)
+        career["title"] = title.title()
 
-        description_lines = [
-            line.strip()
-            for line in lines[1:8]
-            if line.strip() and not line.strip().isupper()
-        ]
-        career["description"] = " ".join(description_lines[:3])
+        description_lines = []
+        for idx, line in enumerate(lines[title_line_count:], title_line_count):
+            if self._is_section_heading_at(lines, idx):
+                break
+            description_lines.append(line)
+
+        career["description"] = self._clean_joined_text(description_lines)
+        career["raw_text"] = self._clean_joined_text(lines)
 
         salary_match = re.search(r"INR\s*([\d,]+)\s*-\s*([\d,]+)", text, re.IGNORECASE)
         if salary_match:
@@ -241,6 +274,14 @@ class ScannedPDFCareerExtractor:
                     career["personality_traits"].append(content)
 
         return career
+
+    def _clean_joined_text(self, lines: List[str]) -> str:
+        text = " ".join(line.strip() for line in lines if line.strip())
+        text = re.sub(r"\s+", " ", text)
+        text = text.replace(" - ", "-")
+        text = text.replace(" / ", "/")
+        text = re.sub(r"\s+([,.;:])", r"\1", text)
+        return text.strip()
 
     def save_to_json(self, output_path: str):
         """Save extracted careers to JSON file."""
