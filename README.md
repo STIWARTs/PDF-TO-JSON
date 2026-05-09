@@ -1,5 +1,7 @@
 # Career Guidance OCR Extractor
 
+Tested on : https://dsel.education.gov.in/careers/index.html -> vol 2 pdf (page 23-120)
+
 This project converts a scanned career guidance PDF into structured JSON data that can be used by a React UI or any other application.
 
 The current pipeline is:
