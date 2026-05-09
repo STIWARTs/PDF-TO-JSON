@@ -16,6 +16,7 @@ from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 SECTION_HEADINGS = {
     "PERSONALITY TRAITS",
+    "TRAITS PERSONALITY",
     "HOW DO I GET THERE",
     "WHERE WILL YOU WORK",
     "EXPECTED GROWTH PATH",
@@ -78,9 +79,9 @@ class ScannedPDFCareerExtractor:
         if isinstance(result, list):
             for page_result in result:
                 if isinstance(page_result, dict):
-                    rec_texts = page_result.get("rec_texts")
-                    if rec_texts:
-                        lines.extend(str(text) for text in rec_texts if text)
+                    sorted_lines = self._sort_ocr_lines_by_layout(page_result)
+                    if sorted_lines:
+                        lines.extend(sorted_lines)
                     continue
 
                 if not page_result:
@@ -97,6 +98,65 @@ class ScannedPDFCareerExtractor:
                             lines.append(str(text_info[0]))
 
         return "\n".join(line.strip() for line in lines if line and line.strip())
+
+    def _sort_ocr_lines_by_layout(self, page_result: Dict[str, Any]) -> List[str]:
+        """Sort OCR text by visual regions to reduce multi-column interleaving."""
+        rec_texts = page_result.get("rec_texts") or []
+        rec_boxes = page_result.get("rec_boxes")
+        if not rec_texts:
+            return []
+
+        if rec_boxes is None or len(rec_boxes) != len(rec_texts):
+            return [str(text) for text in rec_texts if text]
+
+        boxed_lines = []
+        max_x = 0.0
+        max_y = 0.0
+
+        for order, (text, box) in enumerate(zip(rec_texts, rec_boxes)):
+            if not text:
+                continue
+
+            coords = [float(value) for value in box]
+            if len(coords) >= 4:
+                x1, y1, x2, y2 = coords[:4]
+            else:
+                xs = coords[0::2]
+                ys = coords[1::2]
+                x1, x2 = min(xs), max(xs)
+                y1, y2 = min(ys), max(ys)
+
+            max_x = max(max_x, x2)
+            max_y = max(max_y, y2)
+            boxed_lines.append(
+                {
+                    "text": str(text).strip(),
+                    "x1": x1,
+                    "y1": y1,
+                    "x2": x2,
+                    "y2": y2,
+                    "cx": (x1 + x2) / 2,
+                    "order": order,
+                }
+            )
+
+        if not boxed_lines:
+            return []
+
+        top_band = max_y * 0.23
+        left_cutoff = max_x * 0.53
+
+        def layout_key(item: Dict[str, Any]) -> Tuple[int, int]:
+            if item["y1"] <= top_band:
+                zone = 0
+            elif item["cx"] <= left_cutoff:
+                zone = 1
+            else:
+                zone = 2
+            return zone, item["order"]
+
+        boxed_lines.sort(key=layout_key)
+        return [item["text"] for item in boxed_lines if item["text"]]
 
     def extract_text_with_ocr(self, image: Image.Image) -> str:
         """Extract text from image using PaddleOCR."""
@@ -263,6 +323,7 @@ class ScannedPDFCareerExtractor:
         return career
 
     def _populate_structured_fields(self, career: Dict[str, Any]) -> None:
+        career["raw_text"] = self._normalize_heading_order(career["raw_text"])
         text = career["raw_text"]
 
         career["personality_traits"] = self._extract_personality_traits(text)
@@ -282,6 +343,22 @@ class ScannedPDFCareerExtractor:
         pattern += r"(?=" + "|".join(re.escape(end) for end in ends) + r"|$)"
         match = re.search(pattern, text, re.IGNORECASE)
         return match.group(1).strip() if match else ""
+
+    def _normalize_heading_order(self, text: str) -> str:
+        replacements = {
+            "TRAITS PERSONALITY": "PERSONALITY TRAITS",
+            "PATHWAY EDUCATIONAL": "EDUCATIONAL PATHWAY",
+            "INCOME EXPECTED": "EXPECTED INCOME",
+            "PATH GROWTH EXPECTED": "EXPECTED GROWTH PATH",
+            "EXPECTED GROWTH PATH": "EXPECTED GROWTH PATH",
+            "EXPECTED GROWTH PATH": "EXPECTED GROWTH PATH",
+            "INSTITUTES GOVERNMENT": "GOVERNMENT INSTITUTES",
+            "INSTITUTES PRIVATE": "PRIVATE INSTITUTES",
+        }
+        for old, new in replacements.items():
+            text = re.sub(re.escape(old), new, text, flags=re.IGNORECASE)
+        text = re.sub(r"EXPECTED\s+GROWTH\s+PATH", "EXPECTED GROWTH PATH", text, flags=re.IGNORECASE)
+        return text
 
     def _extract_personality_traits(self, text: str) -> List[str]:
         section = self._section_between(text, "PERSONALITY TRAITS", ["SCHOLARSHIPS", "FEES"])
@@ -323,13 +400,13 @@ class ScannedPDFCareerExtractor:
 
     def _extract_degrees(self, text: str) -> List[str]:
         degree_patterns = [
-            r"B\.?\s*Tech",
-            r"B\.?\s*E\.?",
-            r"M\.?\s*Tech",
-            r"M\.?\s*E\.?",
-            r"Diploma",
-            r"Bachelor'?s degree",
-            r"Master'?s degree",
+            r"\bB\.?\s*Tech\b",
+            r"\bB\.?\s+E\.?\b|\bB\.E\.",
+            r"\bM\.?\s*Tech\b",
+            r"\bM\.?\s+E\.?\b|\bM\.E\.",
+            r"\bDiploma\b",
+            r"\bBachelor'?s degree\b",
+            r"\bMaster'?s degree\b",
         ]
         degrees = []
         for pattern in degree_patterns:
@@ -377,7 +454,7 @@ class ScannedPDFCareerExtractor:
     def _extract_work_environment(self, text: str) -> Dict[str, Any]:
         section = self._section_between(text, "WHERE WILL YOU WORK", ["WHERE WILL YOU STUDY", "GOVERNMENT INSTITUTES"])
         places_match = re.search(
-            r"Places\s+of\s+Work:\s*(.*?)(?=EXPECTED GROWTH PATH|Work Environment:|$)",
+            r"Places\s+of\s+Work:\s*(.*?)(?=Work Environment:|$)",
             section,
             re.IGNORECASE,
         )
@@ -388,18 +465,30 @@ class ScannedPDFCareerExtractor:
         )
 
         places_text = self._clean_sentence(places_match.group(1)) if places_match else ""
+        places_text = re.sub(r"EXPECTED GROWTH PATH.*?(?=\b(?:and|or)?\s*[A-Z]?[a-z]+\.|$)", "", places_text)
+        places_text = re.sub(r"\b(?:Graduate|Junior|Senior|Assistant|Trainee|Principal)\b.*$", "", places_text)
+        places_text = re.sub(r"\s+", " ", places_text).strip()
         places = [item.strip(" .") for item in re.split(r",|\bor\b", places_text) if len(item.strip()) > 2]
+        if places and places[-1].lower() == "research" and "agencies" in section.lower():
+            places[-1] = "Research agencies"
+
+        environment = self._clean_sentence(environment_match.group(1)) if environment_match else ""
+        environment = re.sub(r"\b[A-Za-z/ ]+→\s*[A-Za-z/ ]+\s+(?=may extend|You can|It is)", "", environment)
         return {
             "places": places,
-            "description": self._clean_sentence(environment_match.group(1)) if environment_match else "",
+            "description": environment,
         }
 
     def _extract_growth_path(self, text: str) -> List[str]:
-        section = self._section_between(text, "EXPECTED GROWTH PATH", ["Work Environment:", "Search keywords", "WHERE WILL YOU STUDY"])
+        section = self._section_between(text, "EXPECTED GROWTH PATH", ["Search keywords", "WHERE WILL YOU STUDY"])
         section = re.sub(r"\s+", " ", section).strip()
         if not section:
             return []
 
+        section = re.sub(r"^.*?\b(?=Graduate|Junior|Assistant|Trainee|Entry|Project|Research)", "", section, flags=re.IGNORECASE)
+        section = re.sub(r"Work Environment:.*?work hours", "", section, flags=re.IGNORECASE)
+        section = re.sub(r"\s+may extend\b.*$", "", section, flags=re.IGNORECASE)
+        section = re.sub(r"\b(Engineer|Officer|Analyst|Scientist|Technologist)\s+([A-Z][A-Za-z/ ]+?(?:Engineer|Officer|Analyst|Scientist|Technologist))\b", r"\1 → \2", section)
         parts = re.split(r"\s*(?:→|->|=>)\s*", section)
         return [self._clean_sentence(part) for part in parts if len(part.strip()) > 2]
 
